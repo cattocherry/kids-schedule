@@ -54,11 +54,12 @@ body {
   color: var(--primary);
   border: none;
   border-radius: 8px;
-  padding: 7px 13px;
-  font-size: 12px;
+  padding: 6px 10px;
+  font-size: 11px;
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 /* KIDS TABS */
@@ -159,9 +160,10 @@ body {
 .cal-wrap {
   overflow-x: auto;
   padding: 12px;
+  -webkit-overflow-scrolling: touch;
 }
 .cal {
-  min-width: 340px;
+  min-width: 560px;
   background: var(--surface);
   border-radius: var(--radius);
   border: 1px solid var(--border);
@@ -169,7 +171,7 @@ body {
 }
 .cal-head {
   display: grid;
-  grid-template-columns: 40px repeat(7, 1fr);
+  grid-template-columns: 44px repeat(7, 1fr);
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
@@ -182,7 +184,7 @@ body {
 }
 .cal-head-cell .date-num {
   display: block;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text);
   margin-top: 2px;
@@ -194,7 +196,7 @@ body {
 .cal-head-cell.sat { color: #0984E3; }
 .cal-row {
   display: grid;
-  grid-template-columns: 40px repeat(7, 1fr);
+  grid-template-columns: 44px repeat(7, 1fr);
   border-bottom: 1px solid var(--border);
 }
 .cal-row.half {
@@ -206,14 +208,14 @@ body {
   color: var(--text-muted);
   text-align: right;
   padding: 0 6px;
-  height: 22px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
 }
 .day-cell {
   border-left: 1px solid var(--border);
-  height: 22px;
+  height: 32px;
   position: relative;
   cursor: pointer;
 }
@@ -224,7 +226,7 @@ body {
   right: 2px;
   top: 2px;
   border-radius: 6px;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   padding: 2px 4px;
   overflow: hidden;
@@ -536,7 +538,7 @@ function renderCal() {
           const kidName = S.kids.find(k=>k.id===e.kidId)?.name||'';
           const totalMins=(e.endH*60+e.endM)-(e.startH*60+e.startM);
           const spans=totalMins/30;
-          inner+=`<div class="event-block" style="background:${bg};color:${text};height:calc(${spans*22}px - 3px);border-left:3px solid ${kidTextColors[kidIdx%kidTextColors.length]}" onclick="openEdit(event,'${e.id}')">${kidName} ${e.name}</div>`;
+          inner+=`<div class="event-block" style="background:${bg};color:${text};height:calc(${spans*32}px - 3px);border-left:3px solid ${kidTextColors[kidIdx%kidTextColors.length]}" onclick="openEdit(event,'${e.id}')">${kidName} ${e.name}</div>`;
         });
         html+=`<div class="day-cell" style="${cellBg}" onclick="">${inner}</div>`;
       } else {
@@ -546,7 +548,7 @@ function renderCal() {
           const c = getColor(e.name);
           const totalMins=(e.endH*60+e.endM)-(e.startH*60+e.startM);
           const spans=totalMins/30;
-          inner+=`<div class="event-block" style="background:${c.bg};color:${c.text};height:calc(${spans*22}px - 3px)" onclick="openEdit(event,'${e.id}')">${e.name}</div>`;
+          inner+=`<div class="event-block" style="background:${c.bg};color:${c.text};height:calc(${spans*32}px - 3px)" onclick="openEdit(event,'${e.id}')">${e.name}</div>`;
         });
         html+=`<div class="day-cell" onclick="openAddAt(${di},${h},${m})">${inner}</div>`;
       }
