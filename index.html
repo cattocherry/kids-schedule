@@ -122,6 +122,33 @@ body {
   font-size: 16px;
   color: var(--text-muted);
 }
+.day-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 6px 16px;
+  background: var(--primary-light);
+  border-bottom: 1px solid var(--border);
+}
+.day-nav-btn {
+  background: transparent;
+  border: 1px solid var(--primary-soft);
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 16px;
+  color: var(--primary);
+}
+.day-nav-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--primary);
+}
 .week-label {
   font-size: 14px;
   font-weight: 500;
@@ -400,6 +427,11 @@ body {
   <button class="today-btn" onclick="goToday()">오늘</button>
   <button class="week-nav-btn" onclick="changeWeek(1)">›</button>
 </div>
+<div class="day-nav" id="dayNav" style="display:none">
+  <button class="day-nav-btn" onclick="changeDayOffset(-1)">‹</button>
+  <span class="day-nav-label" id="dayNavLabel"></span>
+  <button class="day-nav-btn" onclick="changeDayOffset(1)">›</button>
+</div>
 
 <div class="legend" id="legend"></div>
 
@@ -428,6 +460,7 @@ let S = {
   activeKid: 'all',
   events: [],
   weekOffset: 0,
+  dayOffset: 0,  // 0=월화수목, 1=목금토일 (모바일 4일뷰)
   colors: {}
 };
 
@@ -470,7 +503,8 @@ function renderTabs() {
   el.innerHTML = allBtn + S.kids.map(k=>
     `<div style="display:flex;align-items:center;gap:2px">
       <button class="kid-tab${k.id===S.activeKid?' active':''}" onclick="selKid(${k.id})">${k.name}</button>
-      <button onclick="renameKid(${k.id})" style="background:transparent;border:none;cursor:pointer;font-size:12px;padding:2px 5px;color:${k.id===S.activeKid?'#6C5CE7':'var(--text-muted)'};border-radius:6px" title="이름 변경">✏️</button>
+      <button onclick="renameKid(${k.id})" style="background:transparent;border:none;cursor:pointer;font-size:12px;padding:2px 4px;color:${k.id===S.activeKid?'#6C5CE7':'var(--text-muted)'};border-radius:6px" title="이름 변경">✏️</button>
+      ${S.kids.length>1?`<button onclick="deleteKid(${k.id})" style="background:transparent;border:none;cursor:pointer;font-size:12px;padding:2px 4px;color:#E17055;border-radius:6px" title="삭제">🗑️</button>`:''}
     </div>`
   ).join('') + (S.kids.length<5?`<button class="kid-tab add" onclick="addKid()">+ 추가</button>`:'');
 }
@@ -494,40 +528,70 @@ function renderLegend() {
   }).join('');
 }
 
-function renderCal() {
-  const dates = getWeekDates();
+function isMobile(){ return window.innerWidth < 600; }
+
+function changeDayOffset(d){
+  const allDates = getWeekDates();
+  const maxOffset = isMobile() ? Math.ceil(7/4)-1 : 0; // 0 or 1
+  S.dayOffset = Math.max(0, Math.min(maxOffset, (S.dayOffset||0)+d));
+  renderCal();
+}
+
+function renderCal(forceAll) {
+  const allDates = getWeekDates();
+  const mobile = isMobile() && !forceAll;
   const today = new Date().toDateString();
+
+  // 모바일: 4일씩 보기
+  const offset = S.dayOffset||0;
+  const startIdx = mobile ? offset*4 : 0;
+  const endIdx   = mobile ? Math.min(startIdx+4, 7) : 7;
+  const dates = allDates.slice(startIdx, endIdx);
+
+  // 주 레이블
   const label = document.getElementById('weekLabel');
-  label.textContent = `${dates[0].getMonth()+1}/${dates[0].getDate()} ~ ${dates[6].getMonth()+1}/${dates[6].getDate()}`;
+  label.textContent = `${allDates[0].getMonth()+1}/${allDates[0].getDate()} ~ ${allDates[6].getMonth()+1}/${allDates[6].getDate()}`;
+
+  // 모바일 day-nav 표시
+  const dayNav = document.getElementById('dayNav');
+  const dayNavLabel = document.getElementById('dayNavLabel');
+  if(mobile){
+    dayNav.style.display='flex';
+    const dayNames = dates.map((_,i)=>DAYS[startIdx+i]);
+    dayNavLabel.textContent = dayNames.join(' · ');
+  } else {
+    dayNav.style.display='none';
+  }
+
+  const cols = dates.length;
+  const gridCols = `44px repeat(${cols}, 1fr)`;
 
   const isAll = S.activeKid === 'all';
-  const kidColors = ['#6C5CE7','#00B894','#E17055','#0984E3'];
   const kidBgColors = ['#EEF0FF','#E8F8F0','#FEF0E7','#E8F4FD'];
   const kidTextColors = ['#4834D4','#00876A','#C0392B','#1A6CA8'];
 
-  // 슬롯: 9:00 ~ 21:30
   const slots = [];
   for(let h=9;h<=21;h++){slots.push({h,m:0});slots.push({h,m:30});}
 
-  let html = `<div class="cal-head"><div class="cal-head-cell"></div>`;
+  let html = `<div class="cal-head" style="grid-template-columns:${gridCols}"><div class="cal-head-cell"></div>`;
   dates.forEach((d,i)=>{
     const isToday = d.toDateString()===today;
-    const cls = i===5?'sat':i===6?'sun':'';
-    html+=`<div class="cal-head-cell${isToday?' today':''} ${cls}">${DAYS[i]}<span class="date-num">${d.getDate()}</span></div>`;
+    const di = startIdx+i;
+    const cls = di===5?'sat':di===6?'sun':'';
+    html+=`<div class="cal-head-cell${isToday?' today':''} ${cls}">${DAYS[di]}<span class="date-num">${d.getDate()}</span></div>`;
   });
   html += '</div>';
 
   slots.forEach(({h,m})=>{
     const timeStr = m===0?`${h}시`:`${h}:30`;
-    const isHalfHour = m===30;
-    html+=`<div class="cal-row${isHalfHour?' half':''}"><div class="time-cell">${timeStr}</div>`;
+    html+=`<div class="cal-row${m===30?' half':''}" style="grid-template-columns:${gridCols}"><div class="time-cell">${timeStr}</div>`;
 
-    dates.forEach((dateObj,di)=>{
+    dates.forEach((dateObj,i)=>{
+      const di = startIdx+i;
       const dateStr = dateObj.toISOString().slice(0,10);
       let inner='', cellBg='';
 
       if(isAll){
-        // 전체 보기: 반복 + 특정날짜 모두
         const allEvs = S.events.filter(e=>
           e.dayOfWeek===di && e.startH===h && e.startM===m &&
           (!e.isOneTime || e.dateStr===dateStr)
@@ -538,9 +602,7 @@ function renderCal() {
           (e.startH*60+e.startM)<=(h*60+m) &&
           (e.endH*60+e.endM)>(h*60+m)
         ).map(e=>e.kidId));
-
         if(S.kids.length>=2 && busyKids.size===0) cellBg='background:#FFFDE7;';
-
         allEvs.forEach(e=>{
           const kidIdx = S.kids.findIndex(k=>k.id===e.kidId);
           const bg = kidBgColors[kidIdx%kidBgColors.length];
@@ -552,7 +614,6 @@ function renderCal() {
         });
         html+=`<div class="day-cell" style="${cellBg}">${inner}</div>`;
       } else {
-        // 개별 보기: 반복 이벤트 + 해당 날짜 특정 이벤트
         const evs = S.events.filter(e=>
           e.kidId===S.activeKid && e.dayOfWeek===di &&
           e.startH===h && e.startM===m &&
@@ -570,12 +631,16 @@ function renderCal() {
     html+='</div>';
   });
 
-  document.getElementById('cal').innerHTML = html;
+  // 달력 min-width: 모바일이면 화면에 꽉차게, 데스크탑이면 560px
+  const calEl = document.getElementById('cal');
+  calEl.style.minWidth = mobile ? '0' : '560px';
+  document.querySelector('.cal-wrap').style.overflowX = mobile ? 'hidden' : 'auto';
+  calEl.innerHTML = html;
 }
 
 function selKid(id){ S.activeKid=id; render(); }
-function changeWeek(d){ S.weekOffset+=d; renderCal(); }
-function goToday(){ S.weekOffset=0; renderCal(); }
+function changeWeek(d){ S.weekOffset+=d; S.dayOffset=0; renderCal(); }
+function goToday(){ S.weekOffset=0; S.dayOffset=0; renderCal(); }
 
 function addKid(){
   if(S.kids.length>=5){toast('아이는 최대 5명까지 추가할 수 있어요');return;}
@@ -594,6 +659,17 @@ function renameKid(id){
   if(!newName||!newName.trim()) return;
   kid.name = newName.trim();
   save(); render();
+}
+
+function deleteKid(id){
+  const kid = S.kids.find(k=>k.id===id);
+  if(!kid) return;
+  if(!confirm(`${kid.name} 탭을 삭제할까요?\n해당 아이의 스케줄도 모두 삭제돼요.`)) return;
+  S.kids = S.kids.filter(k=>k.id!==id);
+  S.events = S.events.filter(e=>e.kidId!==id);
+  S.activeKid = S.kids.length>0 ? 'all' : 'all';
+  save(); render();
+  toast(`${kid.name} 탭이 삭제됐어요`);
 }
 
 function openAdd(){
@@ -759,6 +835,15 @@ function saveAsImage(){
   const kidName = S.kids.find(k=>k.id===S.activeKid)?.name||'스케줄';
   toast('이미지 저장 중...');
   const el = document.getElementById('cal');
+
+  // 이미지 저장 전 7일 전체 뷰로 강제 전환
+  const wasMobile = isMobile();
+  if(wasMobile){
+    el.style.minWidth = '560px';
+    document.querySelector('.cal-wrap').style.overflowX = 'auto';
+    renderCal(true); // forceAll=true
+  }
+
   if(typeof html2canvas!=='undefined'){
     html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true}).then(canvas=>{
       const a=document.createElement('a');
@@ -766,8 +851,16 @@ function saveAsImage(){
       a.href=canvas.toDataURL('image/png');
       a.click();
       toast('이미지가 저장됐어요!');
-    }).catch(()=>{ window.print(); });
-  } else { window.print(); }
+      // 캡처 후 다시 모바일 뷰로 복귀
+      if(wasMobile) renderCal();
+    }).catch(()=>{
+      window.print();
+      if(wasMobile) renderCal();
+    });
+  } else {
+    window.print();
+    if(wasMobile) renderCal();
+  }
 }
 
 load(); render();
