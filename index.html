@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>우리 아이 스케줄</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -19,6 +19,10 @@
   --shadow: 0 2px 12px rgba(108,92,231,0.08);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
 body {
   font-family: 'Noto Sans KR', sans-serif;
   background: var(--bg);
@@ -518,37 +522,47 @@ function renderCal() {
     const isHalfHour = m===30;
     html+=`<div class="cal-row${isHalfHour?' half':''}"><div class="time-cell">${timeStr}</div>`;
 
-    dates.forEach((_,di)=>{
+    dates.forEach((dateObj,di)=>{
+      const dateStr = dateObj.toISOString().slice(0,10);
       let inner='', cellBg='';
 
       if(isAll){
-        // 전체 보기: 모든 아이 스케줄 겹쳐 표시
-        const allEvs = S.events.filter(e=>e.dayOfWeek===di&&e.startH===h&&e.startM===m);
-        const busyKids = new Set(S.events.filter(e=>e.dayOfWeek===di&&((e.startH*60+e.startM)<=(h*60+m))&&((e.endH*60+e.endM)>(h*60+m))).map(e=>e.kidId));
+        // 전체 보기: 반복 + 특정날짜 모두
+        const allEvs = S.events.filter(e=>
+          e.dayOfWeek===di && e.startH===h && e.startM===m &&
+          (!e.isOneTime || e.dateStr===dateStr)
+        );
+        const busyKids = new Set(S.events.filter(e=>
+          e.dayOfWeek===di &&
+          (!e.isOneTime || e.dateStr===dateStr) &&
+          (e.startH*60+e.startM)<=(h*60+m) &&
+          (e.endH*60+e.endM)>(h*60+m)
+        ).map(e=>e.kidId));
 
-        // 전원 빈 시간 하이라이트 (아이가 2명 이상이고 모두 비어있을 때)
-        if(S.kids.length>=2 && busyKids.size===0){
-          cellBg='background:#FFFDE7;';
-        }
+        if(S.kids.length>=2 && busyKids.size===0) cellBg='background:#FFFDE7;';
 
         allEvs.forEach(e=>{
           const kidIdx = S.kids.findIndex(k=>k.id===e.kidId);
           const bg = kidBgColors[kidIdx%kidBgColors.length];
           const text = kidTextColors[kidIdx%kidTextColors.length];
           const kidName = S.kids.find(k=>k.id===e.kidId)?.name||'';
-          const totalMins=(e.endH*60+e.endM)-(e.startH*60+e.startM);
-          const spans=totalMins/30;
-          inner+=`<div class="event-block" style="background:${bg};color:${text};height:calc(${spans*32}px - 3px);border-left:3px solid ${kidTextColors[kidIdx%kidTextColors.length]}" onclick="openEdit(event,'${e.id}')">${kidName} ${e.name}</div>`;
+          const sp=((e.endH*60+e.endM)-(e.startH*60+e.startM))/30;
+          const badge = e.isOneTime?'🗓 ':'';
+          inner+=`<div class="event-block" style="background:${bg};color:${text};height:calc(${sp*32}px - 3px);border-left:3px solid ${kidTextColors[kidIdx%kidTextColors.length]}" onclick="openEdit(event,'${e.id}')">${badge}${kidName} ${e.name}</div>`;
         });
-        html+=`<div class="day-cell" style="${cellBg}" onclick="">${inner}</div>`;
+        html+=`<div class="day-cell" style="${cellBg}">${inner}</div>`;
       } else {
-        // 개별 보기
-        const evs = S.events.filter(e=>e.kidId===S.activeKid&&e.dayOfWeek===di&&e.startH===h&&e.startM===m);
+        // 개별 보기: 반복 이벤트 + 해당 날짜 특정 이벤트
+        const evs = S.events.filter(e=>
+          e.kidId===S.activeKid && e.dayOfWeek===di &&
+          e.startH===h && e.startM===m &&
+          (!e.isOneTime || e.dateStr===dateStr)
+        );
         evs.forEach(e=>{
           const c = getColor(e.name);
-          const totalMins=(e.endH*60+e.endM)-(e.startH*60+e.startM);
-          const spans=totalMins/30;
-          inner+=`<div class="event-block" style="background:${c.bg};color:${c.text};height:calc(${spans*32}px - 3px)" onclick="openEdit(event,'${e.id}')">${e.name}</div>`;
+          const sp=((e.endH*60+e.endM)-(e.startH*60+e.startM))/30;
+          const badge = e.isOneTime?'🗓 ':'';
+          inner+=`<div class="event-block" style="background:${c.bg};color:${c.text};height:calc(${sp*32}px - 3px)${e.isOneTime?';border:1.5px dashed '+c.text:''}" onclick="openEdit(event,'${e.id}')">${badge}${e.name}</div>`;
         });
         html+=`<div class="day-cell" onclick="openAddAt(${di},${h},${m})">${inner}</div>`;
       }
@@ -615,24 +629,37 @@ function showModal(ev){
   const activeKidId = ev.kidId || (S.activeKid==='all' ? S.kids[0]?.id : S.activeKid);
   const kidOpts = S.kids.map(k=>`<option value="${k.id}"${k.id===activeKidId?' selected':''}>${k.name}</option>`).join('');
   const sM = ev.startM||0, eM = ev.endM||0;
+  const isDaily = ev.dateStr ? true : false; // 특정날짜 여부
   const repeatDays = ev.repeatDays || [ev.dayOfWeek];
   const dayBtns = DAYS.map((d,i)=>{
     const active = repeatDays.includes(i);
     return `<button type="button" onclick="toggleDay(this,${i})" data-day="${i}" class="day-btn${active?' day-btn-active':''}">${d}</button>`;
   }).join('');
+  // 오늘 날짜 기본값
+  const todayStr = ev.dateStr || new Date().toISOString().slice(0,10);
   w.innerHTML=`
 <div class="modal-bg" onclick="closeModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
     <div class="modal-title">${ev.isNew?'스케줄 추가':'스케줄 수정'}</div>
     <label>학원 / 활동명</label>
-    <input id="mName" value="${ev.name||''}" placeholder="수학학원, 피아노, 태권도...">
+    <input id="mName" value="${ev.name||''}" placeholder="수학학원, 피아노, 현장학습...">
     <label>아이</label>
     <select id="mKid">${kidOpts}</select>
-    <label>요일 (여러 개 선택 가능)</label>
-    <div id="mDays" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${dayBtns}</div>
+    <div style="display:flex;gap:0;margin-bottom:12px;border:1.5px solid var(--border);border-radius:10px;overflow:hidden">
+      <button type="button" id="tabRepeat" onclick="switchTab('repeat')" style="flex:1;padding:10px;font-size:13px;font-family:inherit;border:none;cursor:pointer;font-weight:500;background:${!isDaily?'var(--primary)':'var(--bg)'};color:${!isDaily?'#fff':'var(--text-muted)'}">🔁 매주 반복</button>
+      <button type="button" id="tabDaily" onclick="switchTab('daily')" style="flex:1;padding:10px;font-size:13px;font-family:inherit;border:none;cursor:pointer;font-weight:500;background:${isDaily?'var(--primary)':'var(--bg)'};color:${isDaily?'#fff':'var(--text-muted)'}">📅 특정 날짜</button>
+    </div>
+    <div id="repeatPanel" style="display:${!isDaily?'block':'none'}">
+      <label>요일 (여러 개 선택 가능)</label>
+      <div id="mDays" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${dayBtns}</div>
+    </div>
+    <div id="dailyPanel" style="display:${isDaily?'block':'none'}">
+      <label>날짜 선택</label>
+      <input type="date" id="mDate" value="${todayStr}" style="margin-bottom:12px">
+    </div>
     <div class="time-row">
-      <div><label>시작</label><select id="mStart">${timeOpts(ev.startH,sM)}</select></div>
-      <div><label>종료</label><select id="mEnd">${timeOpts(ev.endH,eM)}</select></div>
+      <div><label>시작</label><select id="mStart">${timeOpts(ev.startH||15,sM)}</select></div>
+      <div><label>종료</label><select id="mEnd">${timeOpts(ev.endH||17,eM)}</select></div>
     </div>
     <div class="modal-btns">
       ${!ev.isNew?`<button class="btn-del" onclick="delEvent('${ev.id}')">삭제</button>`:''}
@@ -642,6 +669,16 @@ function showModal(ev){
   </div>
 </div>`;
   document.getElementById('mName').focus();
+}
+
+function switchTab(tab){
+  const isDaily = tab==='daily';
+  document.getElementById('repeatPanel').style.display = isDaily?'none':'block';
+  document.getElementById('dailyPanel').style.display = isDaily?'block':'none';
+  document.getElementById('tabRepeat').style.background = isDaily?'var(--bg)':'var(--primary)';
+  document.getElementById('tabRepeat').style.color = isDaily?'var(--text-muted)':'#fff';
+  document.getElementById('tabDaily').style.background = isDaily?'var(--primary)':'var(--bg)';
+  document.getElementById('tabDaily').style.color = isDaily?'#fff':'var(--text-muted)';
 }
 
 function closeModal(e){
@@ -660,24 +697,38 @@ function getSelectedDays(){
 function saveEvent(id,isNew){
   const name=document.getElementById('mName').value.trim();
   if(!name){alert('학원/활동명을 입력해주세요');return;}
-  const days=getSelectedDays();
-  if(!days.length){alert('요일을 하나 이상 선택해주세요');return;}
   const [sH,sM]=document.getElementById('mStart').value.split(':').map(Number);
   const [eH,eM]=document.getElementById('mEnd').value.split(':').map(Number);
   if(eH*60+eM <= sH*60+sM){alert('종료 시간이 시작 시간보다 늦어야 해요');return;}
   const kidId=parseInt(document.getElementById('mKid').value);
-  // 기존 이벤트 삭제 (수정 시 같은 그룹 전체 삭제)
+  const isDaily = document.getElementById('dailyPanel').style.display !== 'none';
+
   if(!isNew){
     const orig=S.events.find(e=>e.id===id);
     if(orig?.groupId) S.events=S.events.filter(e=>e.groupId!==orig.groupId);
     else S.events=S.events.filter(e=>e.id!==id);
   }
-  const groupId=Date.now().toString();
-  days.forEach(day=>{
-    S.events.push({id:groupId+'_'+day,groupId,kidId,dayOfWeek:day,startH:sH,startM:sM,endH:eH,endM:eM,name,repeatDays:days});
-  });
-  save(); closeModal(); render();
-  toast(isNew?`${days.length}개 요일에 추가됐어요!`:'수정됐어요!');
+
+  if(isDaily){
+    // 특정 날짜 일정
+    const dateStr=document.getElementById('mDate').value;
+    if(!dateStr){alert('날짜를 선택해주세요');return;}
+    const d=new Date(dateStr);
+    const dayOfWeek=(d.getDay()+6)%7; // 0=월
+    S.events.push({id:Date.now().toString(),kidId,dayOfWeek,startH:sH,startM:sM,endH:eH,endM:eM,name,dateStr,isOneTime:true});
+    save(); closeModal(); render();
+    toast('특정 날짜 일정이 추가됐어요!');
+  } else {
+    // 반복 일정
+    const days=getSelectedDays();
+    if(!days.length){alert('요일을 하나 이상 선택해주세요');return;}
+    const groupId=Date.now().toString();
+    days.forEach(day=>{
+      S.events.push({id:groupId+'_'+day,groupId,kidId,dayOfWeek:day,startH:sH,startM:sM,endH:eH,endM:eM,name,repeatDays:days});
+    });
+    save(); closeModal(); render();
+    toast(`${days.length}개 요일에 추가됐어요!`);
+  }
 }
 
 function delEvent(id){
